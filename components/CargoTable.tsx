@@ -1,7 +1,7 @@
 "use client";
 
 import { ColumnDef } from "@tanstack/react-table";
-import { CargoItem } from "@/lib/types/database";
+import { CargoItem } from "@/lib/types";
 import { Table } from "./Table";
 import { StatusBadge } from "./StatusBadge";
 import { Tag } from "./Tag";

@@ -17,8 +17,8 @@ import {
   type CargoDetailPayload,
   type ShipDetailPayload,
   type MatchItem,
-} from "@/lib/types/database";
-import { Anchor, Copy, Mail, Package, Ship } from "lucide-react";
+} from "@/lib/types";
+import { Anchor, Copy, Mail, Package, Ship, UserRound } from "lucide-react";
 import { cn, extractSupabaseId } from "@/lib/utils";
 import { getStatusTheme } from "@/lib/ui/statusTheme";
 
@@ -52,13 +52,13 @@ export function MatchSummaryDialog({
     setCargoDisplay(cargo);
     setCargoDraft(createCargoDraft(cargo));
     setCargoEditing(false);
-  }, [cargo?.id]);
+  }, [cargo]);
 
   useEffect(() => {
     setShipDisplay(ship);
     setShipDraft(createShipDraft(ship));
     setShipEditing(false);
-  }, [ship?.id]);
+  }, [ship]);
 
   const combinedMatch = useMemo<MatchItem | null>(() => {
     if (!cargo || !ship) return null;
@@ -113,7 +113,12 @@ export function MatchSummaryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl gap-6 border border-border/60 bg-gradient-to-br from-[#0c0a09] via-[#101f16] to-[#090909] text-foreground">
+      <DialogContent
+        className={cn(
+          "w-[calc(100vw-2rem)] max-w-5xl max-h-[85vh] overflow-y-auto gap-6 border border-border/60 bg-card text-foreground",
+          "dark:bg-gradient-to-br dark:from-[#0c0a09] dark:via-[#101f16] dark:to-[#090909]"
+        )}
+      >
         <DialogHeader className="space-y-1">
           <DialogTitle className="flex items-center gap-3 text-xl font-semibold">
             <Mail className="h-5 w-5 text-sea-green" />
@@ -285,6 +290,12 @@ export function MatchSummaryDialog({
                 value: (effectiveShip.gear ?? effectiveShip.tags.join(", ")) || "Belirtilmedi",
                 draftKey: "gear",
               },
+              {
+                icon: UserRound,
+                label: "Broker",
+                value: effectiveShip.broker ?? "Belirtilmedi",
+                draftKey: "broker",
+              },
             ]}
             draft={shipDraft}
             onDraftChange={(key, value) =>
@@ -359,6 +370,7 @@ function OverviewCard({
     >
       <div className="flex items-center justify-between border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
+          {/* @ts-ignore */}
           <Icon className="h-5 w-5" style={{ color: theme.accentHex }} />
           <div>
             <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground/80">{title}</p>
@@ -444,13 +456,13 @@ function MatchInsightsCard({
         </span>
       </div>
       <div className="mt-4 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-        <MatchBadge active={combinedMatch.scoreSummary.time} accentColor={accent}>
+        <MatchBadge active={Boolean(combinedMatch.scoreSummary.time)} accentColor={accent}>
           Zaman
         </MatchBadge>
-        <MatchBadge active={combinedMatch.scoreSummary.geo} accentColor={accent}>
+        <MatchBadge active={Boolean(combinedMatch.scoreSummary.geo)} accentColor={accent}>
           Lokasyon
         </MatchBadge>
-        <MatchBadge active={combinedMatch.scoreSummary.capacity} accentColor={accent}>
+        <MatchBadge active={Boolean(combinedMatch.scoreSummary.capacity)} accentColor={accent}>
           Kapasite
         </MatchBadge>
       </div>
@@ -553,6 +565,7 @@ function EditableField({
         }}
       >
         <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground/70">
+          {/* @ts-ignore */}
           <Icon className="h-3.5 w-3.5" style={{ color: accentColor }} />
           {label}
         </div>
@@ -571,6 +584,7 @@ function EditableField({
       }}
     >
       <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground/70">
+        {/* @ts-ignore */}
         <Icon className="h-3.5 w-3.5" style={{ color: accentColor }} />
         {label}
       </div>
@@ -635,6 +649,7 @@ function createShipDraft(ship?: ShipItem | null): ShipDraft {
     draft: ship?.draft ? String(ship.draft) : "",
     dwt: ship?.dwt ? String(ship.dwt) : "",
     gear: ship?.gear ?? "",
+    broker: ship?.broker ?? "",
   };
 }
 
@@ -662,6 +677,7 @@ function draftToShip(original: ShipItem, draft: ShipDraft): ShipItem {
     draft: draft.draft ? Number.parseFloat(draft.draft) : original.draft,
     dwt: draft.dwt ? Number.parseFloat(draft.dwt) : original.dwt,
     gear: emptyToNull(draft.gear),
+    broker: emptyToNull(draft.broker),
   };
 }
 
@@ -688,6 +704,7 @@ type ShipDraft = {
   draft: string;
   dwt: string;
   gear: string;
+  broker: string;
 };
 
 function MatchBadge({

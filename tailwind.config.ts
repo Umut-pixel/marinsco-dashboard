@@ -20,6 +20,13 @@ const config: Config = {
   				'sans-serif'
   			]
   		},
+  		fontSize: {
+  			'page-title': ['28px', { lineHeight: '1.3', fontWeight: '600' }],
+  			'section-title': ['18px', { lineHeight: '1.3', fontWeight: '600' }],
+  			'item-name': ['15px', { lineHeight: '1.3', fontWeight: '500' }],
+  			'metadata': ['12px', { lineHeight: '1.5', fontWeight: '500' }],
+  			'badge': ['11px', { lineHeight: '1.3', fontWeight: '600' }],
+  		},
   		colors: {
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
@@ -68,7 +75,21 @@ const config: Config = {
   			lg: 'var(--radius)',
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
-  		}
+  		},
+  		keyframes: {
+  			'collapsible-down': {
+  				from: { height: '0' },
+  				to: { height: 'var(--radix-collapsible-content-height)' },
+  			},
+  			'collapsible-up': {
+  				from: { height: 'var(--radix-collapsible-content-height)' },
+  				to: { height: '0' },
+  			},
+  		},
+  		animation: {
+  			'collapsible-down': 'collapsible-down 0.2s ease-out',
+  			'collapsible-up': 'collapsible-up 0.2s ease-out',
+  		},
   	}
   },
   plugins: [require("tailwindcss-animate")],

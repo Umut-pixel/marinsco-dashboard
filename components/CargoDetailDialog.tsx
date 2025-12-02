@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode, type CSSProperties } from "react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -8,7 +9,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { CargoItem, type CargoDetailPayload } from "@/lib/types/database";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogPopup,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogPortal,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+} from "@/components/animate-ui/primitives/base/alert-dialog";
+import { CargoItem, type CargoDetailPayload } from "@/lib/types";
 import {
   Package,
   Globe,
@@ -68,12 +81,28 @@ export function CargoDetailDialog({
   const [isEditing, setIsEditing] = useState(false);
   const [displayCargo, setDisplayCargo] = useState<CargoItem | null>(activeCargo ?? null);
   const [formValues, setFormValues] = useState(() => createFormValues(activeCargo));
+  const [showSaveAlert, setShowSaveAlert] = useState(false);
+
+  // Check if form values have changed
+  const hasChanges = useMemo(() => {
+    if (!activeCargo) return false;
+    const originalValues = createFormValues(activeCargo);
+    return (
+      formValues.port !== originalValues.port ||
+      formValues.dischargePort !== originalValues.dischargePort ||
+      formValues.estimatedValue !== originalValues.estimatedValue ||
+      formValues.weight !== originalValues.weight ||
+      formValues.laycanStart !== originalValues.laycanStart ||
+      formValues.laycanEnd !== originalValues.laycanEnd ||
+      formValues.broker !== originalValues.broker
+    );
+  }, [formValues, activeCargo]);
 
   useEffect(() => {
     setDisplayCargo(activeCargo ?? null);
     setFormValues(createFormValues(activeCargo));
     setIsEditing(false);
-  }, [activeCargo?.id]);
+  }, [activeCargo]);
 
   const geocodeInputs = useMemo(
     () => [displayCargo?.port, displayCargo?.dischargePort, displayCargo?.destination],
@@ -83,11 +112,11 @@ export function CargoDetailDialog({
   const { results: geoResults } = useGeocode(geocodeInputs, open);
 
   const locationMap = useMemo(() => {
-    const map = new Map<string, { coords: [number, number] | null }>();
-    geoResults.forEach((entry) => {
-      map.set(entry.query, { coords: entry.coordinates });
-    });
-    return map;
+   const map = new Map<string, { coords: [number, number] | null }>();
+   geoResults.forEach((entry) => {
+     map.set(entry.query, { coords: entry.coordinates as [number, number] | null });
+   });
+   return map;
   }, [geoResults]);
 
   const mapPoints = useMemo(() => {
@@ -130,8 +159,15 @@ export function CargoDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl gap-0 overflow-hidden border border-border/60 bg-gradient-to-br from-[#0c0a09] via-[#1a2e05]/60 to-[#0a0a0a] p-0 text-foreground shadow-xl">
-        <DialogHeader className="border-b border-border/50 bg-card/60 px-6 py-5 backdrop-blur">
+      <DialogContent
+        className={cn(
+          "max-w-5xl w-[min(100%,calc(100vw-1.5rem))] gap-0 border border-border/60 bg-card p-0 text-foreground shadow-xl",
+          "rounded-3xl sm:rounded-[32px]",
+          "max-h-[calc(100vh-1.5rem)] overflow-y-auto sm:max-h-[90vh]",
+          "dark:bg-gradient-to-br dark:from-[#0c0a09] dark:via-[#1a2e05]/60 dark:to-[#0a0a0a]"
+        )}
+      >
+        <DialogHeader className="border-b border-border/50 bg-card/60 px-4 py-4 backdrop-blur sm:px-6 sm:py-5">
           <DialogTitle className="flex items-center gap-3 text-lg font-semibold">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sea-green/10 shadow-inner shadow-sea-green/20">
               <Package className="h-5 w-5 text-sea-green" />
@@ -146,7 +182,7 @@ export function CargoDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-6 px-6 py-6 lg:grid-cols-12">
+        <div className="grid gap-5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-7">
             <section
               className={cn(
@@ -322,13 +358,13 @@ export function CargoDetailDialog({
                         <p className="text-xs text-muted-foreground">{match.type}</p>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-                        <MatchBadge active={match.scoreSummary.time} accentColor={statusTheme.accentHex}>
+                        <MatchBadge active={Boolean(match.scoreSummary.time)} accentColor={statusTheme.accentHex}>
                           Zaman
                         </MatchBadge>
-                        <MatchBadge active={match.scoreSummary.geo} accentColor={statusTheme.accentHex}>
+                        <MatchBadge active={Boolean(match.scoreSummary.geo)} accentColor={statusTheme.accentHex}>
                           Lokasyon
                         </MatchBadge>
-                        <MatchBadge active={match.scoreSummary.capacity} accentColor={statusTheme.accentHex}>
+                        <MatchBadge active={Boolean(match.scoreSummary.capacity)} accentColor={statusTheme.accentHex}>
                           Kapasite
                         </MatchBadge>
                       </div>
@@ -424,6 +460,10 @@ export function CargoDetailDialog({
               <button
                 type="button"
                 onClick={() => {
+                  if (hasChanges) {
+                    setShowSaveAlert(true);
+                  } else {
+                    // No changes, save directly without dialog
                   if (!displayCargo) return;
                   const updated: CargoItem = {
                     ...displayCargo,
@@ -438,11 +478,73 @@ export function CargoDetailDialog({
                   };
                   setDisplayCargo(updated);
                   setIsEditing(false);
+                    toast.info("Değişiklik yapılmadı", {
+                      description: "Hiçbir alan değiştirilmemiş.",
+                    });
+                  }
                 }}
                 className="rounded-md bg-sea-green px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white shadow-lg shadow-sea-green/20 hover:bg-sea-green/90"
               >
                 Kaydet
               </button>
+              <AlertDialog open={showSaveAlert} onOpenChange={setShowSaveAlert}>
+                <AlertDialogPortal container={document.body}>
+                  <AlertDialogBackdrop className="fixed inset-0 z-[200] bg-black/80" />
+                  <AlertDialogPopup
+                    className="sm:max-w-md fixed left-[50%] top-[50%] translate-x-[-50%] translate-y-[-50%] z-[200] border bg-card rounded-lg p-6 shadow-lg pointer-events-auto"
+                  >
+                    <AlertDialogHeader>
+                      <AlertDialogTitle className="text-lg font-semibold">
+                        Değişiklikleri Kaydet
+                      </AlertDialogTitle>
+                      <AlertDialogDescription className="text-sm text-muted-foreground mt-2">
+                        Yaptığınız değişiklikleri kaydetmek istediğinizden emin misiniz? Bu işlem cargo bilgilerini güncelleyecektir.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="mt-6 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setShowSaveAlert(false);
+                        }}
+                        className="rounded-md border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted cursor-pointer z-10 relative"
+                      >
+                        İptal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (!displayCargo) return;
+                          const updated: CargoItem = {
+                            ...displayCargo,
+                            port: emptyToNull(formValues.port),
+                            dischargePort: emptyToNull(formValues.dischargePort),
+                            destination: emptyToNull(formValues.dischargePort) ?? displayCargo.destination,
+                            estimatedValue: formValues.estimatedValue || "N/A",
+                            weight: formValues.weight || "N/A",
+                            laycanStart: emptyToNull(formValues.laycanStart),
+                            laycanEnd: emptyToNull(formValues.laycanEnd),
+                            broker: emptyToNull(formValues.broker),
+                          };
+                          setDisplayCargo(updated);
+                          setIsEditing(false);
+                          setShowSaveAlert(false);
+                          toast.success("Değişiklikler kaydedildi", {
+                            description: "Cargo bilgileri başarıyla güncellendi.",
+                          });
+                        }}
+                        className="rounded-md bg-sea-green px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-sea-green/20 hover:bg-sea-green/90 cursor-pointer z-10 relative"
+                      >
+                        Kaydet
+                      </button>
+                    </AlertDialogFooter>
+                  </AlertDialogPopup>
+                </AlertDialogPortal>
+              </AlertDialog>
             </>
           ) : (
             <button
@@ -479,6 +581,7 @@ function DetailRow({ icon: Icon, label, value, className, style, iconColor }: De
       style={style}
     >
       <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground/70">
+        {/* @ts-ignore */}
         <Icon className="h-3.5 w-3.5" style={{ color: iconColor ?? "#4d7c0f" }} />
         {label}
       </div>
@@ -566,6 +669,7 @@ function EditableDetailRow({
       }}
     >
       <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground/70">
+        {/* @ts-ignore */}
         {IconComponent && <IconComponent className="h-3.5 w-3.5" style={{ color: accentColor }} />}
         {label}
       </div>

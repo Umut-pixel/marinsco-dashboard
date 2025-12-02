@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
-import { PaginatedResponse } from "@/lib/types/database";
+import { LegacyPaginatedResponse } from "@/lib/types";
 
 export function usePagination<T>(
-  fetchFn: (page: number, pageSize: number, filters?: Record<string, unknown>) => Promise<PaginatedResponse<T>>,
+  fetchFn: (page: number, pageSize: number, filters?: Record<string, unknown>) => Promise<LegacyPaginatedResponse<T>>,
   pageSize = 20,
   filters?: Record<string, unknown>
 ) {

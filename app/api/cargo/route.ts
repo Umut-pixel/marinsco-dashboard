@@ -1,51 +1,70 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { transformCargoData } from "@/lib/api/cargo";
-import { CargoItem, PaginatedResponse } from "@/lib/types/database";
+import { cargoService } from "@/services";
+import type { CargoItem } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createClient();
     const searchParams = request.nextUrl.searchParams;
 
+    // Parse pagination
     const page = Number.parseInt(searchParams.get("page") ?? "1", 10);
     const pageSize = Number.parseInt(searchParams.get("pageSize") ?? "20", 10);
-    const offset = (page - 1) * pageSize;
-    const search = searchParams.get("search") ?? "";
-    const statusFilter = searchParams.get("status") ?? "";
 
-    let query = supabase
-      .from("cargodata")
-      .select("*", { count: "exact" })
-      .order("EmailDate", { ascending: false, nullsFirst: false })
-      .range(offset, offset + pageSize - 1);
+    // Parse filters
+    const search = searchParams.get("search") || undefined;
+    const minQuantity = searchParams.get("minQuantity")
+      ? Number.parseFloat(searchParams.get("minQuantity")!)
+      : undefined;
+    const maxQuantity = searchParams.get("maxQuantity")
+      ? Number.parseFloat(searchParams.get("maxQuantity")!)
+      : undefined;
+    const laycanStart = searchParams.get("laycanStart") || undefined;
+    const laycanEnd = searchParams.get("laycanEnd") || undefined;
+    const loadPort = searchParams.get("loadingPort") || undefined;
+    const cargoType = searchParams.get("cargoType") || undefined;
 
-    if (search) {
-      query = query.or(
-        `CargoName.ilike.%${search}%,Port.ilike.%${search}%,DischargePort.ilike.%${search}%`
-      );
+    // Fetch cargo using service
+    const result = await cargoService.getCargo(
+      {
+        search,
+        minQuantity,
+        maxQuantity,
+        laycanStart,
+        laycanEnd,
+        loadPort,
+        cargoType,
+      },
+      { page, limit: pageSize }
+    );
+
+    // Apply client-side filters (status, readySpot)
+    let filtered = result.data;
+
+    const statusFilter = searchParams.get("status");
+    if (statusFilter) {
+      filtered = filtered.filter((item: CargoItem) => item.status === statusFilter);
     }
 
-    const { data, error, count } = await query;
-
-    if (error) {
-      throw error;
+    const readySpot = searchParams.get("readySpot");
+    if (readySpot === "true") {
+      const today = new Date();
+      const nextWeek = new Date(today);
+      nextWeek.setDate(today.getDate() + 7);
+      filtered = filtered.filter((item: CargoItem) => {
+        if (!item.laycanStart) return false;
+        const laycanDate = new Date(item.laycanStart);
+        return laycanDate >= today && laycanDate <= nextWeek;
+      });
     }
 
-    const transformed = (data ?? []).map(transformCargoData);
-    const filtered = statusFilter
-      ? transformed.filter((item) => item.status === statusFilter)
-      : transformed;
-
-    const response: PaginatedResponse<CargoItem> = {
+    // Return response in legacy format for backward compatibility
+    return NextResponse.json({
       data: filtered,
-      total: count ?? filtered.length,
-      page,
-      pageSize,
-      hasMore: (count ?? 0) > offset + pageSize,
-    };
-
-    return NextResponse.json(response);
+      total: result.pagination.total,
+      page: result.pagination.page,
+      pageSize: result.pagination.limit,
+      hasMore: result.pagination.hasMore,
+    });
   } catch (error) {
     console.error("Error fetching cargo:", error);
     return NextResponse.json(

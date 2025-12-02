@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShipDetailPayload } from "@/lib/types/database";
+import { ShipDetailPayload } from "@/lib/types";
 
 interface UseShipDetailOptions {
   shipId: string | null | undefined;
@@ -50,6 +50,15 @@ export function useShipDetail({ shipId, enabled = true }: UseShipDetailOptions) 
 
   return { data, loading, error };
 }
+
+
+
+
+
+
+
+
+
 
 
 

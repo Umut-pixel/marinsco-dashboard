@@ -49,7 +49,7 @@ function LiquidButton({
           transition: `background ${delay} var(--liquid-button-delay, 0s), color ${delay} ${delay}, background-position ${delay} calc(${delay} - var(--liquid-button-delay, 0s))`,
         } as React.CSSProperties
       }
-      {...props}
+      {...(props as any)}
     />
   );
 }

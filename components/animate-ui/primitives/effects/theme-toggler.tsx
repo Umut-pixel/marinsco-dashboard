@@ -1,74 +1,148 @@
-"use client";
+'use client';
 
-import React from "react";
-import { motion, AnimatePresence } from "motion/react";
+import * as React from 'react';
+import { flushSync } from 'react-dom';
 
-export type ThemeSelection = "light" | "dark" | "system";
-export type Resolved = "light" | "dark";
-export type Direction = "btt" | "ttb" | "ltr" | "rtl";
+type ThemeSelection = 'light' | 'dark' | 'system';
+type Resolved = 'light' | 'dark';
+type Direction = 'btt' | 'ttb' | 'ltr' | 'rtl';
 
-interface ThemeTogglerProps {
+type ChildrenRender =
+  | React.ReactNode
+  | ((state: {
+      resolved: Resolved;
+      effective: ThemeSelection;
+      toggleTheme: (theme: ThemeSelection) => void;
+    }) => React.ReactNode);
+
+function getSystemEffective(): Resolved {
+  if (typeof window === 'undefined') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
+function getClipKeyframes(direction: Direction): [string, string] {
+  switch (direction) {
+    case 'ltr':
+      return ['inset(0 100% 0 0)', 'inset(0 0 0 0)'];
+    case 'rtl':
+      return ['inset(0 0 0 100%)', 'inset(0 0 0 0)'];
+    case 'ttb':
+      return ['inset(0 0 100% 0)', 'inset(0 0 0 0)'];
+    case 'btt':
+      return ['inset(100% 0 0 0)', 'inset(0 0 0 0)'];
+    default:
+      return ['inset(0 100% 0 0)', 'inset(0 0 0 0)'];
+  }
+}
+
+type ThemeTogglerProps = {
   theme: ThemeSelection;
   resolvedTheme: Resolved;
   setTheme: (theme: ThemeSelection) => void;
   direction?: Direction;
-  children: React.ReactNode | ((state: {
-    resolved: Resolved;
-    effective: ThemeSelection;
-    toggleTheme: (theme: ThemeSelection) => void;
-  }) => React.ReactNode);
   onImmediateChange?: (theme: ThemeSelection) => void;
-}
-
-const directionMap = {
-  btt: { initial: { y: 20, opacity: 0 }, exit: { y: -20, opacity: 0 } },
-  ttb: { initial: { y: -20, opacity: 0 }, exit: { y: 20, opacity: 0 } },
-  ltr: { initial: { x: -20, opacity: 0, scale: 0.8 }, exit: { x: 20, opacity: 0, scale: 0.8 } },
-  rtl: { initial: { x: 20, opacity: 0, scale: 0.8 }, exit: { x: -20, opacity: 0, scale: 0.8 } },
+  children?: ChildrenRender;
 };
 
-export function ThemeToggler({
+function ThemeToggler({
   theme,
   resolvedTheme,
   setTheme,
-  direction = "ltr",
-  children,
   onImmediateChange,
+  direction = 'ltr',
+  children,
+  ...props
 }: ThemeTogglerProps) {
-  const effective = theme === "system" ? resolvedTheme : theme;
+  const [preview, setPreview] = React.useState<null | {
+    effective: ThemeSelection;
+    resolved: Resolved;
+  }>(null);
+  const [current, setCurrent] = React.useState<{
+    effective: ThemeSelection;
+    resolved: Resolved;
+  }>({
+    effective: theme,
+    resolved: resolvedTheme,
+  });
 
-  const toggleTheme = (newTheme: ThemeSelection) => {
-    if (onImmediateChange) {
-      onImmediateChange(newTheme);
+  React.useEffect(() => {
+    if (
+      preview &&
+      theme === preview.effective &&
+      resolvedTheme === preview.resolved
+    ) {
+      setPreview(null);
     }
-    setTheme(newTheme);
-  };
+  }, [theme, resolvedTheme, preview]);
 
-  const animationProps = directionMap[direction];
+  const [fromClip, toClip] = getClipKeyframes(direction);
 
-  if (typeof children === "function") {
-    return (
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={theme}
-          initial={animationProps.initial}
-          animate={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-          exit={animationProps.exit}
-          transition={{
-            duration: 0.3,
-            ease: [0.4, 0, 0.2, 1],
-          }}
-        >
-          {children({
-            resolved: resolvedTheme,
-            effective: effective as ThemeSelection,
+  const toggleTheme = React.useCallback(
+    async (theme: ThemeSelection) => {
+      const resolved = theme === 'system' ? getSystemEffective() : theme;
+
+      setCurrent({ effective: theme, resolved });
+      onImmediateChange?.(theme);
+
+      if (theme === 'system' && resolved === resolvedTheme) {
+        setTheme(theme);
+        return;
+      }
+
+      if (!document.startViewTransition) {
+        flushSync(() => {
+          setPreview({ effective: theme, resolved });
+        });
+        setTheme(theme);
+        return;
+      }
+
+      await document.startViewTransition(() => {
+        flushSync(() => {
+          setPreview({ effective: theme, resolved });
+          document.documentElement.classList.toggle(
+            'dark',
+            resolved === 'dark',
+          );
+        });
+      }).ready;
+
+      document.documentElement
+        .animate(
+          { clipPath: [fromClip, toClip] },
+          {
+            duration: 700,
+            easing: 'ease-in-out',
+            pseudoElement: '::view-transition-new(root)',
+          },
+        )
+        .finished.finally(() => {
+          setTheme(theme);
+        });
+    },
+    [onImmediateChange, resolvedTheme, fromClip, toClip, setTheme],
+  );
+
+  return (
+    <React.Fragment {...props}>
+      {typeof children === 'function'
+        ? children({
+            effective: current.effective,
+            resolved: current.resolved,
             toggleTheme,
-          })}
-        </motion.div>
-      </AnimatePresence>
-    );
-  }
-
-  return <>{children}</>;
+          })
+        : children}
+      <style>{`::view-transition-old(root), ::view-transition-new(root){animation:none;mix-blend-mode:normal;}`}</style>
+    </React.Fragment>
+  );
 }
 
+export {
+  ThemeToggler,
+  type ThemeTogglerProps,
+  type ThemeSelection,
+  type Resolved,
+  type Direction,
+};

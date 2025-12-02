@@ -53,38 +53,23 @@ export function QuickFilters({
           <Tooltip key={filterId}>
             <TooltipTrigger asChild>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.03, y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ type: "spring", stiffness: 400, damping: 17 }}
                 onClick={() => toggleFilter(filterId)}
                 className={cn(
-                  "relative px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-300 overflow-hidden",
+                  "h-8 px-3 rounded-lg text-[12px] font-medium",
+                  "border transition-all",
                   isActive
-                    ? "bg-sea-green text-white"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
+                    ? "bg-sea-green text-white border-sea-green"
+                    : "border-border bg-background hover:bg-muted"
                 )}
               >
-                {isActive && (
-                  <motion.div
-                    layoutId={`activeFilter-${filterId}`}
-                    className="absolute inset-0 bg-sea-green rounded-full"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                  />
-                )}
-                <span className="relative flex items-center gap-2 z-10">
-                  {filterIcon && (
-                    <span className={cn(isActive ? "text-white" : "")}>
-                      {filterIcon}
-                    </span>
-                  )}
+                <span className="flex items-center gap-2">
+                  {filterIcon && filterIcon}
                   {filterLabel}
                   {isActive && (
-                    <motion.span
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      className="inline-block"
-                    >
-                      <X className="h-3 w-3" />
-                    </motion.span>
+                    <X className="h-3 w-3" />
                   )}
                 </span>
               </motion.button>

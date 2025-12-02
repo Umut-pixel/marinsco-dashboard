@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { CargoDataRow, CargoItem } from "@/lib/types/database";
+import type { CargoDataRow, CargoItem } from "@/lib/types";
 
 function formatWeight(quantity: number | null): string {
   if (!quantity) return "N/A";

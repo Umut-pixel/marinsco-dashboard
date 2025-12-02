@@ -29,7 +29,8 @@ async function fetchCoordinates(query: string): Promise<LatLngTuple | null> {
       throw new Error("Failed to geocode");
     }
 
-    const [first] = (await response.json()) as Array<{ lat: string; lon: string }> | undefined;
+    const data = (await response.json()) as Array<{ lat: string; lon: string }> | undefined;
+    const first = data?.[0];
 
     if (!first) {
       cache.set(query, null);

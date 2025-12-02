@@ -24,8 +24,11 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center rounded-md border text-xs font-medium",
-        "px-[10px] py-[4px] text-[12px]",
+        "inline-flex items-center justify-center text-center",
+        "h-5 min-w-[78px] px-2.5 rounded-md",
+        "text-[11px] font-semibold",
+        "border border-white/5",
+        "bg-neutral-900/40 dark:bg-neutral-50/10",
         variantStyles[variant],
         className
       )}

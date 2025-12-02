@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 
-export function useRealtime<T>(
+export function useRealtime<T extends Record<string, any>>(
   table: string,
   callback: (payload: RealtimePostgresChangesPayload<T>) => void,
   filter?: string

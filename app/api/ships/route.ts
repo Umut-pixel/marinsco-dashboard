@@ -1,51 +1,83 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { transformShipData } from "@/lib/api/ships";
-import { ShipItem, PaginatedResponse } from "@/lib/types/database";
+import { shipService } from "@/services";
+import type { ShipItem } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createClient();
     const searchParams = request.nextUrl.searchParams;
 
+    // Parse pagination
     const page = Number.parseInt(searchParams.get("page") ?? "1", 10);
     const pageSize = Number.parseInt(searchParams.get("pageSize") ?? "20", 10);
-    const offset = (page - 1) * pageSize;
-    const search = searchParams.get("search") ?? "";
-    const statusFilter = searchParams.get("status") ?? "";
 
-    let query = supabase
-      .from("shipdata")
-      .select("*", { count: "exact" })
-      .order("EmailDate", { ascending: false, nullsFirst: false })
-      .range(offset, offset + pageSize - 1);
+    // Parse filters
+    const search = searchParams.get("search") || undefined;
+    const minDwt = searchParams.get("minDwt")
+      ? Number.parseFloat(searchParams.get("minDwt")!)
+      : undefined;
+    const maxDwt = searchParams.get("maxDwt")
+      ? Number.parseFloat(searchParams.get("maxDwt")!)
+      : undefined;
+    const openDateFrom = searchParams.get("openDateStart") || undefined;
+    const openDateTo = searchParams.get("openDateEnd") || undefined;
+    const openArea = searchParams.get("openArea") || undefined;
 
-    if (search) {
-      query = query.or(
-        `shipName.ilike.%${search}%,Position.ilike.%${search}%,Gear.ilike.%${search}%`
+    // Fetch ships using service
+    const result = await shipService.getShips(
+      {
+        search,
+        minDwt,
+        maxDwt,
+        openDateFrom,
+        openDateTo,
+        openArea,
+      },
+      { page, limit: pageSize }
+    );
+
+    // Apply client-side filters (status, vesselType, geared)
+    let filtered = result.data;
+
+    const statusFilter = searchParams.get("status");
+    if (statusFilter) {
+      filtered = filtered.filter((item: ShipItem) => item.status === statusFilter);
+    }
+
+    const vesselType = searchParams.get("vesselType");
+    if (vesselType) {
+      filtered = filtered.filter((item: ShipItem) => {
+        const type = item.type.toLowerCase();
+        const typeMap: Record<string, string[]> = {
+          "bulk-carrier": ["bulk"],
+          handysize: ["handy"],
+          handymax: ["handymax"],
+          panamax: ["panamax"],
+          capesize: ["cape"],
+        };
+        const keywords = typeMap[vesselType] || [];
+        return keywords.some((keyword) => type.includes(keyword));
+      });
+    }
+
+    const geared = searchParams.get("geared");
+    if (geared === "geared") {
+      filtered = filtered.filter(
+        (item: ShipItem) => item.gear && item.gear.trim() !== ""
+      );
+    } else if (geared === "gearless") {
+      filtered = filtered.filter(
+        (item: ShipItem) => !item.gear || item.gear.trim() === ""
       );
     }
 
-    const { data, error, count } = await query;
-
-    if (error) {
-      throw error;
-    }
-
-    const transformed = (data ?? []).map(transformShipData);
-    const filtered = statusFilter
-      ? transformed.filter((item) => item.status === statusFilter)
-      : transformed;
-
-    const response: PaginatedResponse<ShipItem> = {
+    // Return response in legacy format for backward compatibility
+    return NextResponse.json({
       data: filtered,
-      total: count ?? filtered.length,
-      page,
-      pageSize,
-      hasMore: (count ?? 0) > offset + pageSize,
-    };
-
-    return NextResponse.json(response);
+      total: result.pagination.total,
+      page: result.pagination.page,
+      pageSize: result.pagination.limit,
+      hasMore: result.pagination.hasMore,
+    });
   } catch (error) {
     console.error("Error fetching ships:", error);
     return NextResponse.json(

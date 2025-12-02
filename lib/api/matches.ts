@@ -1,86 +1,13 @@
-import { MatchItem, ParsingDataRow } from "@/lib/types/database";
+import type { MatchItem, ParsingDataRow } from "@/lib/types";
 import { extractSupabaseId } from "@/lib/utils";
+import {
+  getMatchPriority,
+  getMatchLabel,
+  getMatchConnection,
+  parseTimestamp,
+} from "@/lib/constants";
 
-const MATCH_PRIORITY: Record<string, number> = {
-  FULL_MATCH: 300,
-  MATCH: 300,
-  EXACT: 300,
-  CONFIRMED: 280,
-  POTENTIAL: 200,
-  OPPORTUNITY: 180,
-  PARTIAL: 160,
-  REVIEW: 120,
-  UNKNOWN: 100,
-  RED: 20,
-  REJECTED: 0,
-  NO_MATCH: 0,
-};
-
-const MATCH_LABELS: Record<
-  string,
-  {
-    tr: string;
-    en: string;
-  }
-> = {
-  FULL_MATCH: { tr: "Tam Eşleşme", en: "Full Match" },
-  MATCH: { tr: "Tam Eşleşme", en: "Full Match" },
-  EXACT: { tr: "Tam Eşleşme", en: "Full Match" },
-  CONFIRMED: { tr: "Onaylandı", en: "Confirmed" },
-  POTENTIAL: { tr: "Potansiyel Eşleşme", en: "Potential Match" },
-  OPPORTUNITY: { tr: "Potansiyel Eşleşme", en: "Potential Match" },
-  PARTIAL: { tr: "Kısmi Eşleşme", en: "Partial Match" },
-  REVIEW: { tr: "İnceleme Gerekli", en: "Needs Review" },
-  RED: { tr: "Uygun Değil", en: "Not Suitable" },
-  REJECTED: { tr: "Uygun Değil", en: "Rejected" },
-  NO_MATCH: { tr: "Uygun Değil", en: "Not Suitable" },
-  UNKNOWN: { tr: "Değerlendiriliyor", en: "Evaluating" },
-};
-
-const mapConnection = (result: string | null): "very-strong" | "strong" | "good" | "weak" => {
-  switch (normalizeResult(result)) {
-    case "FULL_MATCH":
-    case "MATCH":
-    case "EXACT":
-    case "CONFIRMED":
-      return "very-strong";
-    case "POTENTIAL":
-    case "OPPORTUNITY":
-    case "PARTIAL":
-      return "strong";
-    case "REJECTED":
-    case "RED":
-    case "NO_MATCH":
-      return "weak";
-    default:
-      return "good";
-  }
-};
-
-function normalizeResult(result: string | null): string {
-  if (!result) return "UNKNOWN";
-  return result.toUpperCase().trim();
-}
-
-function parseTimestamp(value?: string | null): number {
-  if (!value) return Number.NEGATIVE_INFINITY;
-  const timestamp = Date.parse(value);
-  if (Number.isNaN(timestamp)) return Number.NEGATIVE_INFINITY;
-  return timestamp;
-}
-
-export function getMatchPriority(result: string | null): number {
-  const normalized = normalizeResult(result);
-  return MATCH_PRIORITY[normalized] ?? MATCH_PRIORITY.UNKNOWN;
-}
-
-export function getMatchLabel(result: string | null, locale: "en" | "tr" = "tr"): string {
-  const normalized = normalizeResult(result);
-  const labels = MATCH_LABELS[normalized] ?? MATCH_LABELS.UNKNOWN;
-  return labels[locale] ?? labels.tr;
-}
-
-export function sortMatchesByCompatibility<T extends { overallResult?: string | null; compatibilityRank?: number; updatedAt?: string | null; id?: string }>(
+export function sortMatchesByCompatibility<T extends { overallResult?: string | null; compatibilityRank?: number; updatedAt?: string | null; id?: string | number }>(
   matches: T[]
 ): T[] {
   return [...matches].sort((a, b) => {
@@ -105,8 +32,8 @@ export function sortMatchesByCompatibility<T extends { overallResult?: string | 
       return nameA.localeCompare(nameB);
     }
 
-    const idA = a.id ?? "";
-    const idB = b.id ?? "";
+    const idA = String(a.id ?? "");
+    const idB = String(b.id ?? "");
     return idA.localeCompare(idB);
   });
 }
@@ -149,15 +76,17 @@ export function transformMatch(row: ParsingDataRow): MatchItem {
   const compatibilityRank = getMatchPriority(overallResult);
   const shipId = coalesceIdentifier(
     row.ship_id,
-    row.shipId ?? (row as Record<string, string | null | undefined>).shipID,
+    row.shipId ?? row.shipID ?? null,
     row.ship_id ? extractSupabaseId(row.ship_id) : null,
-    row.shipId ? extractSupabaseId(row.shipId) : null
+    row.shipId ? extractSupabaseId(row.shipId) : null,
+    row.shipID ? extractSupabaseId(row.shipID) : null
   );
   const cargoId = coalesceIdentifier(
     row.cargo_id,
-    row.cargoId ?? (row as Record<string, string | null | undefined>).cargoID,
+    row.cargoId ?? row.cargoID ?? null,
     row.cargo_id ? extractSupabaseId(row.cargo_id) : null,
-    row.cargoId ? extractSupabaseId(row.cargoId) : null
+    row.cargoId ? extractSupabaseId(row.cargoId) : null,
+    row.cargoID ? extractSupabaseId(row.cargoID) : null
   );
 
   return {
@@ -166,7 +95,7 @@ export function transformMatch(row: ParsingDataRow): MatchItem {
     cargoId,
     name: row.ship_name ?? "Unknown Ship",
     type: row.ship_type ?? "General Cargo",
-    connection: mapConnection(row.overall_result),
+    connection: getMatchConnection(row.overall_result),
     tags: Array.from(tags).slice(0, 6),
     notes: row.notes,
     scoreSummary: {

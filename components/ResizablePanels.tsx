@@ -47,7 +47,17 @@ export function ResizablePanels({
 
   const handleMouseUp = useCallback(() => {
     setIsResizing(false);
-  }, []);
+    
+    // Snap to nearest point: 20%, 50%, 80%
+    const snapPoints = [20, 50, 80];
+    const closest = snapPoints.reduce((prev, curr) => 
+      Math.abs(curr - leftWidth) < Math.abs(prev - leftWidth) ? curr : prev
+    );
+    
+    if (Math.abs(leftWidth - closest) < 10) {
+      setLeftWidth(closest);
+    }
+  }, [leftWidth]);
 
   useEffect(() => {
     if (isResizing) {

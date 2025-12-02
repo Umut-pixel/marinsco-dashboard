@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CargoDetailPayload } from "@/lib/types/database";
+import { CargoDetailPayload } from "@/lib/types";
 
 interface UseCargoDetailOptions {
   cargoId: string | null | undefined;
@@ -50,6 +50,15 @@ export function useCargoDetail({ cargoId, enabled = true }: UseCargoDetailOption
 
   return { data, loading, error };
 }
+
+
+
+
+
+
+
+
+
 
 
 

@@ -1,24 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { transformCargoData } from "@/lib/api/cargo";
+
 import { transformShipData } from "@/lib/api/ships";
 import { transformMatch, sortMatchesByCompatibility } from "@/lib/api/matches";
-import {
+import type {
   CargoDetailPayload,
   CargoDataRow,
   ShipDataRow,
   ParsingDataRow,
   MatchItem,
   ShipItem,
-} from "@/lib/types/database";
-import { extractSupabaseId } from "@/lib/utils";
+} from "@/lib/types";
+import { extractSupabaseId, extractLeadingNumber } from "@/lib/utils";
 
 type RouteContext = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 export async function GET(request: NextRequest, { params }: RouteContext) {
-  const encodedId = params.id;
+  const { id } = await params;
+  const encodedId = id;
 
   if (!encodedId) {
     return NextResponse.json({ error: "Cargo id is required" }, { status: 400 });
@@ -81,20 +83,42 @@ async function fetchCargoRow(
     return null;
   }
 
-  for (const column of ["MailID", "id"] as const) {
-    const { data, error } = await supabase
+  // First try MailID (string column)
+  const { data: mailIdData, error: mailIdError } = await supabase
+    .from("cargodata")
+    .select("*")
+    .in("MailID", identifiers)
+    .limit(1)
+    .returns<CargoDataRow[]>();
+
+  if (mailIdError) {
+    throw mailIdError;
+  }
+
+  if (mailIdData && mailIdData.length > 0) {
+    return mailIdData[0];
+  }
+
+  // If not found by MailID, try extracting numeric IDs and search by id column
+  const numericIds = identifiers
+    .map(extractLeadingNumber)
+    .filter((id): id is number => id !== null);
+
+  if (numericIds.length > 0) {
+    const { data: idData, error: idError } = await supabase
       .from("cargodata")
       .select("*")
-      .in(column, identifiers)
+      .in("id", numericIds)
       .limit(1)
       .returns<CargoDataRow[]>();
 
-    if (error) {
-      throw error;
+    if (idError) {
+      console.warn("Cargo lookup by numeric id failed", idError.message);
+      return null;
     }
 
-    if (data && data.length > 0) {
-      return data[0];
+    if (idData && idData.length > 0) {
+      return idData[0];
     }
   }
 
@@ -122,6 +146,7 @@ async function fetchShipsByIdentifiers(
 
   const unique = Array.from(new Set(identifiers));
 
+  // First try MailID (string column)
   const { data: byMailId, error: mailError } = await supabase
     .from("shipdata")
     .select("*")
@@ -139,15 +164,23 @@ async function fetchShipsByIdentifiers(
     return byMailId ?? [];
   }
 
+  // Extract numeric IDs from remaining identifiers
+  const numericIds = remaining
+    .map(extractLeadingNumber)
+    .filter((id): id is number => id !== null);
+
+  if (numericIds.length === 0) {
+    return byMailId ?? [];
+  }
+
   const { data: byId, error: idError } = await supabase
     .from("shipdata")
     .select("*")
-    .in("id", remaining)
+    .in("id", numericIds)
     .returns<ShipDataRow[]>();
 
   if (idError) {
-    // Some datasets may not expose an `id` column; gracefully ignore if so.
-    console.warn("Ship lookup by internal id failed", idError.message);
+    console.warn("Ship lookup by numeric id failed", idError.message);
     return byMailId ?? [];
   }
 
@@ -287,7 +320,7 @@ async function fetchMatchesByIdentifiers(
       .from("parsingdata")
       .select("*")
       .in(column, unique)
-      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
       .returns<ParsingDataRow[]>();
 
     if (!error) {
@@ -302,7 +335,7 @@ async function fetchMatchesByIdentifiers(
   const { data, error } = await supabase
     .from("parsingdata")
     .select("*")
-    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false })
     .returns<ParsingDataRow[]>();
 
   if (error) {
@@ -323,7 +356,7 @@ function rowMatchesIdentifiers(
     const value =
       column === "cargo_id"
         ? row.cargo_id
-        : row.cargoId ?? (row as Record<string, string | null | undefined>).cargoID;
+        : row.cargoId ?? (row as any).cargoID ?? null;
     return [
       value,
       value ? extractSupabaseId(value) : null,

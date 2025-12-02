@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import { MatchItem, PaginatedResponse } from "@/lib/types/database";
+import { MatchItem, LegacyPaginatedResponse } from "@/lib/types";
 import { usePagination } from "@/lib/hooks/usePagination";
 
 async function fetchMatches(
   page: number,
   pageSize: number,
   filters?: { cargoId?: string; shipId?: string; search?: string }
-): Promise<PaginatedResponse<MatchItem>> {
+): Promise<LegacyPaginatedResponse<MatchItem>> {
   if (!filters?.cargoId && !filters?.shipId) {
     return {
       data: [],

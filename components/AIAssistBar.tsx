@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Sparkles, Waves } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Sparkles } from "lucide-react";
+import { InteractiveHoverButton } from "@/components/ui/interactive-hover-button";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
 
@@ -32,33 +32,15 @@ export function AIAssistBar({ onMatchClick, extraActions }: AIAssistBarProps) {
         <div className="flex items-center gap-2">
           {extraActions}
           <div className="relative">
-            <motion.div
-              animate={
-                isRippling
-                  ? {
-                      scale: [1, 1.2, 1.4],
-                      opacity: [0.8, 0.4, 0],
-                    }
-                  : {}
-              }
-              transition={{ duration: 1, ease: "easeOut" }}
-              className="absolute inset-0 rounded-lg bg-sea-green/30"
-            />
-            <Button
+            <InteractiveHoverButton
               onClick={handleMatch}
               className={cn(
-                "relative bg-sea-green hover:bg-sea-green/90 text-white px-6 py-2 rounded-lg font-medium shadow-lg shadow-sea-green/20",
-                "transition-all duration-200"
+                "w-32 shadow-lg shadow-sea-green/20",
+                isRippling && "scale-95 transition-transform"
               )}
             >
-              <motion.span
-                animate={isRippling ? { scale: [1, 1.1, 1] } : {}}
-                className="flex items-center gap-2"
-              >
-                <Waves className="h-4 w-4" />
-                Match via AI
-              </motion.span>
-            </Button>
+              Match
+            </InteractiveHoverButton>
           </div>
         </div>
       </div>

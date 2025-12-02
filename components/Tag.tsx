@@ -17,14 +17,18 @@ export function Tag({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md text-xs font-medium transition-colors",
-        "px-[10px] py-[4px] text-[12px] max-w-[100px]",
+        "inline-flex items-center justify-center",
+        "h-5 px-2 rounded-md",
+        "text-[11px] font-semibold",
+        "border border-white/5",
+        "bg-neutral-900/40 dark:bg-neutral-50/10",
         "whitespace-nowrap overflow-hidden text-ellipsis shrink-0",
+        "transition-colors",
         {
-          "bg-muted text-muted-foreground": variant === "default",
-          "bg-primary/10 text-primary": variant === "primary",
-          "bg-secondary text-secondary-foreground": variant === "secondary",
-          "border border-border bg-transparent": variant === "outline",
+          "text-muted-foreground": variant === "default",
+          "text-primary": variant === "primary",
+          "text-secondary-foreground": variant === "secondary",
+          "bg-transparent": variant === "outline",
         },
         className
       )}

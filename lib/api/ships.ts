@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { ShipDataRow, ShipItem } from "@/lib/types/database";
+import type { ShipDataRow, ShipItem } from "@/lib/types";
 
 function formatCapacity(dwt: number | null): string {
   if (!dwt) return "N/A";
@@ -76,6 +76,7 @@ export function transformShipData(row: ShipDataRow): ShipItem {
     mailId: row.MailID,
     emailDate: row.EmailDate,
     remarks: row.Remarks ?? undefined,
+    broker: row.Broker ?? undefined,
     dwwc: row.DWWC,
   };
 }

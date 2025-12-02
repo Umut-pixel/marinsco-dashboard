@@ -3,22 +3,23 @@ import { createClient } from "@/lib/supabase/server";
 import { transformShipData } from "@/lib/api/ships";
 import { transformCargoData } from "@/lib/api/cargo";
 import { transformMatch, sortMatchesByCompatibility } from "@/lib/api/matches";
-import {
+import type {
   ShipDetailPayload,
   ShipDataRow,
   CargoDataRow,
   ParsingDataRow,
   MatchItem,
   CargoItem,
-} from "@/lib/types/database";
-import { extractSupabaseId } from "@/lib/utils";
+} from "@/lib/types";
+import { extractSupabaseId, extractLeadingNumber } from "@/lib/utils";
 
 type RouteContext = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 export async function GET(request: NextRequest, { params }: RouteContext) {
-  const encodedId = params.id;
+  const { id } = await params;
+  const encodedId = id;
 
   if (!encodedId) {
     return NextResponse.json({ error: "Ship id is required" }, { status: 400 });
@@ -81,20 +82,42 @@ async function fetchShipRow(
     return null;
   }
 
-  for (const column of ["MailID", "id"] as const) {
-    const { data, error } = await supabase
+  // First try MailID (string column)
+  const { data: mailIdData, error: mailIdError } = await supabase
+    .from("shipdata")
+    .select("*")
+    .in("MailID", identifiers)
+    .limit(1)
+    .returns<ShipDataRow[]>();
+
+  if (mailIdError) {
+    throw mailIdError;
+  }
+
+  if (mailIdData && mailIdData.length > 0) {
+    return mailIdData[0];
+  }
+
+  // If not found by MailID, try extracting numeric IDs and search by id column
+  const numericIds = identifiers
+    .map(extractLeadingNumber)
+    .filter((id): id is number => id !== null);
+
+  if (numericIds.length > 0) {
+    const { data: idData, error: idError } = await supabase
       .from("shipdata")
       .select("*")
-      .in(column, identifiers)
+      .in("id", numericIds)
       .limit(1)
       .returns<ShipDataRow[]>();
 
-    if (error) {
-      throw error;
+    if (idError) {
+      console.warn("Ship lookup by numeric id failed", idError.message);
+      return null;
     }
 
-    if (data && data.length > 0) {
-      return data[0];
+    if (idData && idData.length > 0) {
+      return idData[0];
     }
   }
 
@@ -122,6 +145,7 @@ async function fetchCargoByIdentifiers(
 
   const unique = Array.from(new Set(identifiers));
 
+  // First try MailID (string column)
   const { data: byMailId, error: mailError } = await supabase
     .from("cargodata")
     .select("*")
@@ -139,14 +163,23 @@ async function fetchCargoByIdentifiers(
     return byMailId ?? [];
   }
 
+  // Extract numeric IDs from remaining identifiers
+  const numericIds = remaining
+    .map(extractLeadingNumber)
+    .filter((id): id is number => id !== null);
+
+  if (numericIds.length === 0) {
+    return byMailId ?? [];
+  }
+
   const { data: byId, error: idError } = await supabase
     .from("cargodata")
     .select("*")
-    .in("id", remaining)
+    .in("id", numericIds)
     .returns<CargoDataRow[]>();
 
   if (idError) {
-    console.warn("Cargo lookup by internal id failed", idError.message);
+    console.warn("Cargo lookup by numeric id failed", idError.message);
     return byMailId ?? [];
   }
 
@@ -286,7 +319,7 @@ async function fetchMatchesByIdentifiers(
       .from("parsingdata")
       .select("*")
       .in(column, unique)
-      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
       .returns<ParsingDataRow[]>();
 
     if (!error) {
@@ -301,7 +334,7 @@ async function fetchMatchesByIdentifiers(
   const { data, error } = await supabase
     .from("parsingdata")
     .select("*")
-    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false })
     .returns<ParsingDataRow[]>();
 
   if (error) {
@@ -322,7 +355,7 @@ function rowMatchesIdentifiers(
     const value =
       column === "ship_id"
         ? row.ship_id
-        : row.shipId ?? (row as Record<string, string | null | undefined>).shipID;
+        : row.shipId ?? (row as any).shipID ?? null;
     return [
       value,
       value ? extractSupabaseId(value) : null,
